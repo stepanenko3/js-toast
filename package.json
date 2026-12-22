@@ -1,29 +1,49 @@
 {
     "name": "@stepanenko3/js-toast",
-    "version": "1.0.1",
-    "type": "module",
-    "scripts": {
-        "dev": "vite",
-        "build": "tsc && vite build",
-        "preview": "vite preview"
-    },
-    "dependencies": {
-        "@stepanenko3/js-utils": "^1.0.6"
-    },
-    "devDependencies": {
-        "typescript": "^4.6.4",
-        "vite": "^3.1.0"
-    },
+    "version": "2.0.0",
     "description": "Toasts for Javascript and Typescript",
-    "main": "src/main.ts",
+    "license": "MIT",
+    "author": "stepanenko3 <stpnnk.artem@gmail.com>",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/stepanenko3/js-toast.git"
     },
-    "author": "stepanenko3 <stpnnk.artem@gmail.com>",
-    "license": "ISC",
     "bugs": {
         "url": "https://github.com/stepanenko3/js-toast/issues"
     },
-    "homepage": "https://github.com/stepanenko3/js-toast#readme"
+    "homepage": "https://github.com/stepanenko3/js-toast#readme",
+    "type": "module",
+    "main": "./dist/js-toast.umd.cjs",
+    "module": "./dist/js-toast.js",
+    "types": "./dist/types/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/types/index.d.ts",
+            "import": "./dist/js-toast.js",
+            "require": "./dist/js-toast.umd.cjs"
+        },
+        "./style.css": "./dist/js-toast.css",
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist"
+    ],
+    "sideEffects": [
+        "*.css"
+    ],
+    "scripts": {
+        "build": "vite build && node -e \"require('node:fs').copyFileSync('src/style.css', 'dist/js-toast.css')\" && tsc -p tsconfig.build.json",
+        "typecheck": "tsc --noEmit",
+        "test": "vitest run",
+        "prepublishOnly": "npm run typecheck && npm test && npm run build"
+    },
+    "devDependencies": {
+        "jsdom": "^31.3.0",
+        "typescript": "^7.1.2",
+        "vite": "^8.4.5",
+        "vitest": "^5.1.2"
+    },
+    "engines": {
+        "node": ">=20.19"
+    }
 }

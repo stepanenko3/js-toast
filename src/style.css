@@ -1,0 +1,72 @@
+/* Optional default look: import '@stepanenko3/js-toast/style.css'. */
+.vtoast {
+    position: fixed;
+    z-index: 9999;
+    box-sizing: border-box;
+    overflow: hidden;
+    padding: 14px 16px;
+    border-radius: 8px;
+    background: var(--vtoast-bg, #fff);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
+    font: 14px/1.4 system-ui, sans-serif;
+    transition: transform 0.3s ease, opacity 0.3s ease;
+}
+
+.vtoast--dark {
+    color: #111827;
+}
+
+.vtoast--light {
+    color: #fff;
+}
+
+.vtoast--in,
+.vtoast--out {
+    opacity: 0;
+}
+
+.vtoast__title {
+    display: block;
+    margin-bottom: 4px;
+    font-weight: 600;
+}
+
+.vtoast__close {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    cursor: pointer;
+    font-style: normal;
+    opacity: 0.6;
+}
+
+.vtoast__close::before {
+    content: '\00d7';
+    font-size: 18px;
+}
+
+.vtoast__close:hover {
+    opacity: 1;
+}
+
+.vtoast .progressbar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 3px;
+}
+
+.vtoast .progressbar:first-child {
+    top: 0;
+}
+
+.vtoast .progressbar:last-child {
+    bottom: 0;
+}
+
+.vtoast .progressbar__line {
+    width: 0;
+    height: 100%;
+    background: currentColor;
+    opacity: 0.3;
+}

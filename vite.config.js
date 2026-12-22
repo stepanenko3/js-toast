@@ -1,12 +1,17 @@
-import { resolve } from 'path'
-import { defineConfig } from 'vite'
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vite';
 
 export default defineConfig({
     build: {
+        target: 'es2022',
         lib: {
-            entry: resolve(__dirname, 'src/main.ts'),
-            name: 'TsUtils',
-            fileName: 'ts-utils'
-        }
-    }
-})
+            entry: fileURLToPath(new URL('./index.ts', import.meta.url)),
+            name: 'Toast',
+            fileName: 'js-toast',
+            formats: ['es', 'umd'],
+        },
+    },
+    test: {
+        environment: 'jsdom',
+    },
+});
