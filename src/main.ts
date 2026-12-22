@@ -1,4 +1,24 @@
-import utils from '@stepanenko3/js-utils';
+// Small helpers instead of @stepanenko3/js-utils, which itself depends on this package.
+function extend<T extends object>(target: T, source: Partial<T>): T {
+    const result: any = { ...target };
+
+    for (const [key, value] of Object.entries(source ?? {})) {
+        result[key] = Object.prototype.toString.call(value) === '[object Object]'
+            && Object.prototype.toString.call(result[key]) === '[object Object]'
+            ? extend(result[key], value as any)
+            : value;
+    }
+
+    return result;
+}
+
+function listen(element: HTMLElement, eventName: string, fn: (e: Event) => void, options: AddEventListenerOptions = {}) {
+    element.addEventListener(eventName, fn, options);
+
+    return { unsubscribe: () => element.removeEventListener(eventName, fn, options) };
+}
+
+const POSITIONS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'];
 
 export interface ToastOptions {
     title: string,
@@ -14,8 +34,8 @@ export interface ToastOptions {
     progressbar: string,
     opacity: string | number,
     preventDuplicate: boolean,
-    onclose: Function,
-    class: any,
+    onclose: () => void,
+    class: { title: string },
 }
 
 export interface ToastElement extends HTMLElement {
@@ -23,8 +43,10 @@ export interface ToastElement extends HTMLElement {
     progressBarWrapper?: HTMLElement,
     progressbarElement?: HTMLElement,
     progressbarType?: string,
-    removeTimeout?: number | any,
-    listeners?: any[],
+    removeTimeout?: ReturnType<typeof setTimeout>,
+    listeners?: { unsubscribe: () => void }[],
+    closing?: boolean,
+    duplicateKey?: string,
 }
 
 export default class Toast {
@@ -48,7 +70,7 @@ export default class Toast {
         },
     };
 
-    private static toasts: any = {
+    private static toasts: Record<string, ToastElement[]> = {
         'top-left': [],
         'top-center': [],
         'top-right': [],
@@ -60,49 +82,42 @@ export default class Toast {
         'bottom-right': [],
     };
 
-    public static show(args: Partial<ToastOptions>) {
-        const options = utils.object.extend(Toast.options, args);
+    public static show(args: Partial<ToastOptions>): ToastElement | null {
+        return Toast._show(extend(Toast.options, args));
+    }
 
-        try {
-            Toast._show(options);
-        } catch (exception) {
-            console.log(exception);
-            throw exception;
+    private static _duplicateKey(options: ToastOptions): string {
+        return `${options.title}\u0000${options.content}`;
+    }
+
+    private static _findDuplicates(options: ToastOptions): ToastElement[] {
+        const key = Toast._duplicateKey(options);
+
+        return (Toast.toasts[Toast.getPosition(options).join('-')] ?? [])
+            .filter((toast) => !toast.closing && toast.duplicateKey === key);
+    }
+
+    private static _show(options: ToastOptions): ToastElement | null {
+        const position = Toast.getPosition(options);
+
+        // Checked before anything is added to the page.
+        if (!POSITIONS.includes(position.join('-'))) {
+            throw new Error(`vtoast: error, unknown position ${options.position}.`);
         }
-    }
 
-    private static _findDuplicates(options: ToastOptions) {
-        const currentContent = options.content.toString()
-            .replaceAll(/\s/g, '')
-            .replaceAll(/\\"/g, '"')
-            .replaceAll('=""', '');
-
-        return utils.dom.nodeArray(`.vtoast--${options.position} .vtoast__content`)
-
-            .filter((n: HTMLElement) => n.innerHTML.toString()
-                .replaceAll(/\s/g, '')
-                .replaceAll(/\\"/g, '"')
-                .replaceAll('=""', '') === currentContent)
-
-            .map((n: HTMLElement) => utils.dom.getClosest(n, '.vtoast'));
-    }
-
-    private static _show(options: ToastOptions) {
         if (options.preventDuplicate) {
             const duplicates = Toast._findDuplicates(options);
 
             if (duplicates.length) {
-                duplicates.map((d: HTMLElement | null) => Toast._resetTimer(d as ToastElement, options));
+                duplicates.forEach((duplicate) => Toast._resetTimer(duplicate, options));
 
-                return;
+                return null;
             }
         }
 
         const toast = Toast._createToastElement(options);
 
         document.body.append(toast);
-
-        const position = Toast.getPosition(options);
 
         if (position[0] === 'top') {
             toast.style.top = '0';
@@ -131,7 +146,7 @@ export default class Toast {
         if (options.duration) {
             Toast._remove(toast, options.duration, options);
 
-            toast.listeners?.push(utils.event.listen(toast, 'mouseenter', function () {
+            toast.listeners?.push(listen(toast, 'mouseenter', function () {
                 Toast._cancelRemove(toast);
 
                 if (toast.progressbarType !== 'hidden' && toast.progressbarElement) {
@@ -141,8 +156,9 @@ export default class Toast {
             }));
         }
 
-        if (options.unfocusduration) {
-            toast.listeners?.push(utils.event.listen(toast, 'mouseleave', function () {
+        // A toast without duration stays until closed, also after the mouse leaves it.
+        if (options.duration && options.unfocusduration) {
+            toast.listeners?.push(listen(toast, 'mouseleave', function () {
                 if (toast.progressbarType !== 'hidden') {
                     setTimeout(() => {
                         if (toast.progressbarElement && options.unfocusduration) {
@@ -156,20 +172,11 @@ export default class Toast {
             }));
         }
 
-        toast.listeners?.push(utils.event.listen('[close-button]', 'click', (e: Event) => {
-            const el = utils.dom.getClosest(e.target as HTMLElement, '[close-button]');
-
-            const onclose = el?.getAttribute('onclose');
-
-            if (onclose) {
-                utils.helpers.safeEval(onclose);
-            }
-
-            Toast._remove(toast, 0, options);
-        }, {
-            parent: toast,
-            once: true,
-        }));
+        if (toast.closeButtonElement) {
+            toast.listeners?.push(listen(toast.closeButtonElement, 'click', () => Toast._remove(toast, 0, options), {
+                once: true,
+            }));
+        }
 
         if (toast.progressbarType !== 'hidden' && options.duration) {
             window.requestAnimationFrame(function () {
@@ -185,9 +192,11 @@ export default class Toast {
         Toast._movingToasts(options);
 
         window.requestAnimationFrame(() => toast.classList.remove('vtoast--in'));
+
+        return toast;
     }
 
-    private static _resetTimer(toast: ToastElement, options: ToastOptions) {
+    private static _resetTimer(toast: ToastElement, options: ToastOptions): void {
         Toast._cancelRemove(toast);
 
         if (toast.progressbarType !== 'hidden' && toast.progressbarElement) {
@@ -252,7 +261,7 @@ export default class Toast {
 
         if (options.title) {
             const titleContainer = document.createElement('span');
-            titleContainer.classList.add(...options.class.title.trim().split(' '));
+            titleContainer.classList.add(...options.class.title.split(' ').filter(Boolean));
             titleContainer.innerHTML = options.title;
 
             contentContainer.append(titleContainer);
@@ -267,11 +276,12 @@ export default class Toast {
         }
 
         toastContainer.listeners = [];
+        toastContainer.duplicateKey = Toast._duplicateKey(options);
 
         return toastContainer;
     }
 
-    private static _movingToasts(options: ToastOptions) {
+    private static _movingToasts(options: ToastOptions): void {
         const position = Toast.getPosition(options);
 
         const toasts = Toast.toasts[position.join('-')]
@@ -297,28 +307,39 @@ export default class Toast {
         return [vPosition, hPosition];
     }
 
-    private static _remove(toast: ToastElement, delay: number, options: ToastOptions) {
+    private static _remove(toast: ToastElement, delay: number, options: ToastOptions): void {
+        // Only one pending removal: closing by hand cancels the timer, so onclose runs once.
+        Toast._cancelRemove(toast);
+
         toast.removeTimeout = setTimeout(function () {
+            if (toast.closing) {
+                return;
+            }
+
+            toast.closing = true;
             toast.classList.add('vtoast--out');
+            toast.listeners?.forEach((listener) => listener.unsubscribe());
 
             if (options.onclose) {
                 options.onclose();
             }
 
             setTimeout(function () {
-                toast.listeners?.map((e) => e.unsubscribe());
                 toast.remove();
 
-                const position = Toast.getPosition(options);
+                const toasts = Toast.toasts[Toast.getPosition(options).join('-')];
+                const index = toasts.indexOf(toast);
 
-                utils.array.removeValue(Toast.toasts[position.join('-')], toast);
+                if (index > -1) {
+                    toasts.splice(index, 1);
+                }
 
                 window.requestAnimationFrame(() => Toast._movingToasts(options));
             }, 500);
         }, delay);
     }
 
-    private static _cancelRemove(toast: ToastElement) {
+    private static _cancelRemove(toast: ToastElement): void {
         clearTimeout(toast.removeTimeout);
     }
 }
